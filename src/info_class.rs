@@ -182,9 +182,9 @@ pub fn encode_file_network_open_information(info: &FileInfo) -> Vec<u8> {
 // ---------------------------------------------------------------------------
 
 /// FILE_STREAM_INFORMATION entries for the default stream, with its size
-/// and allocation size when the file has one, then for each named stream
+/// and allocation size when `default` has them, then for each named stream
 /// as `:name:$DATA`. Entries start on 8-byte boundaries; the last is not
-/// padded. A directory with no named streams gives an empty buffer.
+/// padded. No stream at all gives an empty buffer.
 pub fn encode_file_stream_information(
     default: Option<(u64, u64)>,
     streams: &[StreamInfo],

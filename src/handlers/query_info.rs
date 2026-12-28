@@ -100,7 +100,10 @@ pub async fn handle(
         };
     }
     let result = match info_type {
-        InfoType::File => query_file(&open, &share, req.file_information_class, cap).await,
+        InfoType::File => {
+            let apple = super::aapl::reads_finder_data(conn);
+            query_file(&open, &share, req.file_information_class, cap, apple).await
+        }
         InfoType::FileSystem => {
             query_filesystem(&open, &share, req.file_information_class, cap).await
         }
@@ -168,7 +171,13 @@ type Reply = Result<(Vec<u8>, Overflow), u32>;
 /// SMB2_0_INFO_FILE (MS-SMB2 3.3.5.20.1) for an OutputBufferLength of `cap`.
 /// On an open of a named stream, the sizes are the stream's and the rest is
 /// the file's.
-async fn query_file(open: &Open, share: &ShareBindings, class: u8, cap: usize) -> Reply {
+async fn query_file(
+    open: &Open,
+    share: &ShareBindings,
+    class: u8,
+    cap: usize,
+    apple: bool,
+) -> Reply {
     let (min_len, overflow, access) = match class {
         ic::FILE_BASIC_INFORMATION => (40, Overflow::Never, FILE_READ_ATTRIBUTES),
         ic::FILE_STANDARD_INFORMATION => (24, Overflow::Never, 0),
@@ -197,7 +206,10 @@ async fn query_file(open: &Open, share: &ShareBindings, class: u8, cap: usize) -
     let handle = open.handle.as_ref().ok_or(ntstatus::STATUS_FILE_CLOSED)?;
     let info = handle.stat().await.map_err(|e| e.to_nt_status())?;
     if class == ic::FILE_STREAM_INFORMATION {
-        return Ok((stream_information(open, share, info).await?, overflow));
+        return Ok((
+            stream_information(open, share, info, apple).await?,
+            overflow,
+        ));
     }
     let info = if open.on_stream {
         data_stream_info(info)
@@ -240,19 +252,22 @@ async fn query_file(open: &Open, share: &ShareBindings, class: u8, cap: usize) -
 }
 
 /// FileStreamInformation (MS-FSA 2.1.5.12.29): every stream of the file
-/// `open` is on, whichever stream that is, the default stream first unless
-/// the file is a directory. A share without named streams lists the
-/// default stream alone. The handle lists the named streams; on an open of
-/// a named stream, the default stream's size comes from a new open of the
-/// file. The caller holds the share's names lock, so no rename moves the
-/// file in between.
+/// `open` is on, whichever stream that is, the default stream first, which
+/// a directory has only for a macOS client. A share without named streams
+/// lists the default stream alone. The handle lists the named streams; on
+/// an open of a named stream, the default stream's size comes from a new
+/// open of the file. The caller holds the share's names lock, so no rename
+/// moves the file in between.
 async fn stream_information(
     open: &Open,
     share: &ShareBindings,
     info: FileInfo,
+    apple: bool,
 ) -> Result<Vec<u8>, u32> {
-    let default =
-        |info: &FileInfo| (!info.is_directory).then_some((info.end_of_file, info.allocation_size));
+    // A macOS client forgets an empty list at once, and asks again each time.
+    let default = |info: &FileInfo| {
+        (!info.is_directory || apple).then_some((info.end_of_file, info.allocation_size))
+    };
     if !share.named_streams {
         return Ok(ic::encode_file_stream_information(default(&info), &[]));
     }

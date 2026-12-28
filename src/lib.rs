@@ -105,8 +105,9 @@ SmbServer::builder()
 //!   [`FileInfo::unix_mode`], and, on shares with named streams, the
 //!   Finder info of each entry's `AFP_AfpInfo` stream, the size of its
 //!   `AFP_Resource` stream and whether it has no named streams, read through
-//!   one [`Handle::peek_streams`] call per response. A client that
-//!   asks for the server caps on a share that
+//!   one [`Handle::peek_streams`] call per response. The streams of a
+//!   directory then include its default one, since the client remembers no
+//!   empty list. A client that asks for the server caps on a share that
 //!   serves named streams and allows server-side copies is offered
 //!   OSX_COPYFILE for its connection, unless
 //!   [`SmbServerBuilder::apple_copyfile`] turns it off.

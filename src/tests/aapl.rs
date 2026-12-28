@@ -18,7 +18,7 @@ use crate::path::SmbPath;
 use crate::proto::header::{Command, SMB2_HEADER_LEN};
 use crate::proto::messages::{
     CreateContext, CreateRequest, CreateResponse, FileId, LeaseContext, QueryDirectoryRequest,
-    QueryDirectoryResponse,
+    QueryDirectoryResponse, QueryInfoRequest, QueryInfoResponse,
 };
 use crate::server::ServerState;
 use crate::tests::memfs::{DIR_MODE, FILE_MODE, MemFsBackend};
@@ -689,6 +689,47 @@ async fn a_client_with_only_the_first_read_dir_attr_gets_that_one() {
         aapl_reply(&contexts),
         Some(&reply(caps, 0, "smb-server")[..])
     );
+}
+
+/// Apple's client remembers that a directory has no named streams only
+/// from a list with the default stream, not from an empty one.
+#[tokio::test]
+async fn a_directory_without_streams_lists_its_default_one_to_a_macos_client() {
+    let state = server_with(SmbServer::builder(), files());
+    let mut peer = Peer::new(&state, false).await;
+    assert!(root_streams(&state, &mut peer).await.is_empty());
+    mount(&state, &mut peer, &QUERY).await;
+    let mut expected = vec![0u8; 24];
+    expected[4] = 14;
+    expected.extend(crate::utils::utf16le("::$DATA"));
+    assert_eq!(root_streams(&state, &mut peer).await, expected);
+}
+
+/// FileStreamInformation of the share root.
+async fn root_streams(state: &Arc<ServerState>, peer: &mut Peer) -> Vec<u8> {
+    let file_id = open_dir(state, peer, 1, "").await;
+    let mut body = Vec::new();
+    QueryInfoRequest {
+        structure_size: 41,
+        info_type: 1,
+        file_information_class: 22,
+        output_buffer_length: 65536,
+        input_buffer_offset: 0,
+        reserved: 0,
+        input_buffer_length: 0,
+        additional_information: 0,
+        flags: 0,
+        file_id,
+        input_buffer: vec![],
+    }
+    .write_to(&mut body)
+    .expect("query info");
+    let (_, msg) = peer.message(Command::QueryInfo, &body);
+    let reply = peer.dispatch(state, &msg).await.expect("a response");
+    assert_eq!(status(&reply), ntstatus::STATUS_SUCCESS);
+    QueryInfoResponse::parse(&reply[SMB2_HEADER_LEN..])
+        .expect("query info")
+        .buffer
 }
 
 #[tokio::test]
