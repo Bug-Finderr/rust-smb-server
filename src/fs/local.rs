@@ -1241,7 +1241,7 @@ pub(super) fn file_info_from_metadata(
         creation_time: system_time_to_filetime(created),
         last_access_time: system_time_to_filetime(accessed),
         last_write_time: system_time_to_filetime(modified),
-        change_time: system_time_to_filetime(modified),
+        change_time: system_time_to_filetime(host_change_time(md).unwrap_or(modified)),
         is_directory: md.is_dir(),
         // On Unix a directory reports no READONLY.
         read_only: (cfg!(windows) || !md.is_dir()) && md.permissions().readonly(),
@@ -1249,6 +1249,25 @@ pub(super) fn file_info_from_metadata(
         unix_mode: unix_mode(md),
         ea_size: 0,
         file_attributes: host_attributes(md),
+    }
+}
+
+/// The time of the last change of the file of `md`, on hosts that keep one
+/// apart from the time of the last write. An extended attribute moves only
+/// this one there, and a macOS client asks for the streams of a listed file
+/// again only when it moved.
+fn host_change_time(md: &Metadata) -> Option<SystemTime> {
+    #[cfg(unix)]
+    {
+        use cap_std::fs::MetadataExt as _;
+        let seconds = u64::try_from(md.ctime()).ok()?;
+        let nanos = u32::try_from(md.ctime_nsec()).ok()?;
+        SystemTime::UNIX_EPOCH.checked_add(Duration::new(seconds, nanos))
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = md;
+        None
     }
 }
 
@@ -3592,6 +3611,24 @@ pub(super) mod tests {
             .await
             .unwrap();
         assert_eq!(changed(), before);
+        h.close().await.unwrap();
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_change_that_is_no_write_moves_the_change_time_alone() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let td = tempdir().unwrap();
+        let path = td.path().join("f.txt");
+        std::fs::write(&path, b"x").unwrap();
+        let backend = LocalFsBackend::new(td.path()).unwrap();
+        let h = backend.open(&p("f.txt"), opts_open_ro()).await.unwrap().0;
+        let before = h.stat().await.unwrap();
+        std::thread::sleep(Duration::from_millis(20));
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+        let after = h.stat().await.unwrap();
+        assert!(after.change_time > before.change_time);
+        assert_eq!(after.last_write_time, before.last_write_time);
         h.close().await.unwrap();
     }
 
