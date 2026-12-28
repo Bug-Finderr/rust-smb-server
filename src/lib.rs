@@ -103,9 +103,10 @@ SmbServer::builder()
 //!   connection then carry Finder data in place of EaSize and the short
 //!   name: the access the client may ask for, the low 16 bits of
 //!   [`FileInfo::unix_mode`], and, on shares with named streams, the
-//!   Finder info of each entry's `AFP_AfpInfo` stream and the size of its
-//!   `AFP_Resource` stream, read through one [`Handle::peek_streams`] call
-//!   per response. A client that asks for the server caps on a share that
+//!   Finder info of each entry's `AFP_AfpInfo` stream, the size of its
+//!   `AFP_Resource` stream and whether it has no named streams, read through
+//!   one [`Handle::peek_streams`] call per response. A client that
+//!   asks for the server caps on a share that
 //!   serves named streams and allows server-side copies is offered
 //!   OSX_COPYFILE for its connection, unless
 //!   [`SmbServerBuilder::apple_copyfile`] turns it off.

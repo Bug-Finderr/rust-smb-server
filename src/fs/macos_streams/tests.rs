@@ -1068,7 +1068,10 @@ async fn peeks_read_the_finder_info_and_fork_attributes_the_host_set() {
             None
         ]
     );
-    assert_eq!(peeked[1], vec![None; 4]);
+    let plain = list_names(&std::fs::File::open(td.path().join("plain.txt")).unwrap()).unwrap();
+    // macOS can give a new file an attribute of its own.
+    let results = if plain.is_empty() { 0 } else { 4 };
+    assert_eq!(peeked[1], vec![None; results]);
 }
 
 #[tokio::test]

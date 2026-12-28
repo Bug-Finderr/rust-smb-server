@@ -748,7 +748,7 @@ async fn peeks_give_the_size_and_start_of_ntfs_streams() {
         peeked[1],
         [None, None, None, Some((8, b"dir data".to_vec()))]
     );
-    assert_eq!(peeked[2], vec![None; 4]);
+    assert_eq!(peeked[2], []);
 }
 
 /// Symlinks are checked where the host lets the test make them.

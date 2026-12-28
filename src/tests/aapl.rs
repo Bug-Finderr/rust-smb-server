@@ -40,11 +40,12 @@ pub(super) const QUERY: [u8; 24] = [
 ];
 
 const READ_DIR_ATTR: u64 = 0x01;
+const READ_DIR_ATTR_V2: u64 = 0x10;
 pub(super) const OSX_COPYFILE: u64 = 0x02;
 
-/// READ_DIR_ATTR, which shares with named streams get, OSX_COPYFILE, which
+/// READ_DIR_ATTR_V2, which shares with named streams get, OSX_COPYFILE, which
 /// those that also copy get, and UNIX_BASED on Unix hosts.
-const SERVER_CAPS: u64 = if cfg!(unix) { 0x07 } else { 0x03 };
+const SERVER_CAPS: u64 = if cfg!(unix) { 0x16 } else { 0x12 };
 
 /// Memory backend whose names are case-sensitive.
 struct CaseSensitive(MemFsBackend);
@@ -549,7 +550,8 @@ async fn listings_after_read_dir_attr_carry_finder_data() {
     names.sort_unstable();
     assert_eq!(names, [".", "..", "d", "f.txt", "plain.txt"]);
     for e in &listed {
-        assert_eq!(e.short, [24, 0], "{e:?}");
+        let no_streams = u8::from(e.name == "plain.txt");
+        assert_eq!(e.short, [no_streams, 0], "{e:?}");
     }
 
     let f = entry(&listed, "f.txt");
@@ -661,11 +663,11 @@ async fn listings_without_read_dir_attr_are_plain() {
     assert!(plain(list(&state, &mut peer, 1, ID_BOTH).await));
     // A client without READ_DIR_ATTR gets none.
     let mut query = QUERY;
-    query[16] = 0x3E;
+    query[16] = 0x2E;
     let (_, contexts) = mount(&state, &mut peer, &query).await;
     assert_eq!(
         aapl_reply(&contexts),
-        Some(&reply(SERVER_CAPS & !READ_DIR_ATTR, 0, "smb-server")[..])
+        Some(&reply(SERVER_CAPS & !READ_DIR_ATTR_V2, 0, "smb-server")[..])
     );
     assert!(plain(list(&state, &mut peer, 1, ID_BOTH).await));
     // Nor does one whose query asks for no server caps.
@@ -673,6 +675,20 @@ async fn listings_without_read_dir_attr_are_plain() {
     query[8] = 0x06;
     mount(&state, &mut peer, &query).await;
     assert!(plain(list(&state, &mut peer, 1, ID_BOTH).await));
+}
+
+#[tokio::test]
+async fn a_client_with_only_the_first_read_dir_attr_gets_that_one() {
+    let state = server_with(SmbServer::builder(), files());
+    let mut peer = Peer::new(&state, false).await;
+    let mut query = QUERY;
+    query[16] = 0x2F;
+    let (_, contexts) = mount(&state, &mut peer, &query).await;
+    let caps = SERVER_CAPS & !READ_DIR_ATTR_V2 | READ_DIR_ATTR;
+    assert_eq!(
+        aapl_reply(&contexts),
+        Some(&reply(caps, 0, "smb-server")[..])
+    );
 }
 
 #[tokio::test]
@@ -692,7 +708,7 @@ async fn aapl_caps_once_granted_stay_for_every_share() {
         aapl_reply(&contexts),
         Some(
             &reply(
-                SERVER_CAPS & !(READ_DIR_ATTR | OSX_COPYFILE),
+                SERVER_CAPS & !(READ_DIR_ATTR_V2 | OSX_COPYFILE),
                 0,
                 "smb-server"
             )[..]
@@ -712,7 +728,7 @@ async fn aapl_caps_once_granted_stay_for_every_share() {
     );
     let listed = list(&state, &mut peer, 2, ID_BOTH).await;
     let f = entry(&listed, "f.txt");
-    assert_eq!(f.short, [24, 0]);
+    assert_eq!(f.short, [0, 0]);
     assert_eq!(f.short_name, short_name(0, NO_FINDER_INFO));
     assert_eq!(f.ea_size, 0x0012_0089);
     let listed = list(&state, &mut peer, 1, ID_BOTH).await;
@@ -725,7 +741,7 @@ async fn aapl_caps_once_granted_stay_for_every_share() {
     query[8] = 0x06;
     mount(&state, &mut peer, &query).await;
     let listed = list(&state, &mut peer, 1, ID_BOTH).await;
-    assert_eq!(entry(&listed, "f.txt").short, [24, 0]);
+    assert_eq!(entry(&listed, "f.txt").short, [0, 0]);
 }
 
 /// Connects tree 2 of the session of `peer` to the share `name`.
@@ -797,7 +813,7 @@ async fn a_backend_without_stream_peeks_lists_no_finder_info() {
     let mut peer = Peer::new(&state, false).await;
     mount(&state, &mut peer, &QUERY).await;
     for e in list(&state, &mut peer, 1, ID_BOTH).await {
-        assert_eq!(e.short, [24, 0], "{e:?}");
+        assert_eq!(e.short, [0, 0], "{e:?}");
         assert_eq!(e.short_name, short_name(0, NO_FINDER_INFO), "{e:?}");
         assert_ne!(e.ea_size, 0, "{e:?}");
     }

@@ -917,6 +917,9 @@ impl Handle for MemHandle {
                     format!("{}\\{entry}", self.key)
                 };
                 let listed = g.streams_of(&key);
+                if listed.is_empty() {
+                    return Vec::new();
+                }
                 streams
                     .iter()
                     .map(|(stream, max)| {

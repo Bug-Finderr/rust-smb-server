@@ -1917,7 +1917,7 @@ async fn peeks_give_the_size_and_start_of_kept_and_spilled_streams() {
             None
         ]
     );
-    assert_eq!(peeked[2], vec![None; 6]);
+    assert_eq!(peeked[2], []);
 }
 
 #[tokio::test]

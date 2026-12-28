@@ -327,9 +327,9 @@ pub(super) fn list_smb(fd: &File, store: &Store) -> SmbResult<Vec<StreamInfo>> {
 
 /// The size and up to the given number of first bytes of each stream
 /// `entries` names of each entry of `dir` it names, `None` where the entry
-/// has no such stream or it cannot be read. Each entry is opened once,
-/// with [`open_entry`], and its streams are read with its entry among the
-/// open streams locked.
+/// has no such stream or it cannot be read, and nothing for an entry
+/// without any. Each entry is opened once, with [`open_entry`], and its
+/// streams are read with its entry among the open streams locked.
 pub(super) fn peek_entries(
     dir: &Dir,
     open: &Arc<OpenStreams>,
@@ -360,6 +360,9 @@ fn peek_entry(
     let _open = lock(&file.open);
     let access = Access::new(&base, store);
     let view = access.view()?;
+    if view.stored.is_empty() {
+        return Ok(Vec::new());
+    }
     Ok(streams
         .iter()
         .map(|(stream, max)| {

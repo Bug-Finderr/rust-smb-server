@@ -658,9 +658,10 @@ pub trait Handle: Send + Sync {
     /// size and up to that many bytes from its start. A result is `None`
     /// when the entry has no such stream, or when it or the entry cannot
     /// be read; stream names compare without regard to case. An entry
-    /// that is not a regular file or a directory has none: no FIFO,
-    /// socket or device is opened in a way that blocks, and no link is
-    /// followed out of the share.
+    /// without any named stream gets no results at all, which tells the
+    /// client not to ask for its streams. An entry that is not a regular
+    /// file or a directory has none: no FIFO, socket or device is opened
+    /// in a way that blocks, and no link is followed out of the share.
     ///
     /// QUERY_DIRECTORY for a macOS client that negotiated Apple's
     /// extensions calls it once per response, for `AFP_AfpInfo` of the

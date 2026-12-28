@@ -427,9 +427,9 @@ pub(super) fn list_smb(file: &File) -> SmbResult<Vec<StreamInfo>> {
 
 /// The size and up to the given number of first bytes of each stream
 /// `entries` names of each entry of `dir` it names, `None` where the entry
-/// has no such stream or it cannot be read. `dir` is held for the whole
-/// call, and each entry is opened once from that hold, with
-/// [`open_entry`], and its streams relative to it.
+/// has no such stream or it cannot be read, and nothing for an entry
+/// without any. `dir` is held for the whole call, and each entry is opened
+/// once from that hold, with [`open_entry`], and its streams relative to it.
 pub(super) fn peek_entries(
     dir: &Dir,
     entries: &[(String, Vec<(StreamName, u32)>)],
@@ -447,6 +447,7 @@ pub(super) fn peek_entries(
     entries
         .iter()
         .map(|(name, streams)| match open_entry(&dir, name) {
+            Ok(base) if list(&base).is_ok_and(|all| all.is_empty()) => Vec::new(),
             Ok(base) => streams
                 .iter()
                 .map(|(stream, max)| {

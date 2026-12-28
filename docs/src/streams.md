@@ -37,7 +37,7 @@ macOS clients send Apple's `AAPL` create context in the first `CREATE` on a shar
 
 - replies with the model string `smb-server`, or the value set by `apple_model`
 - reports itself as a Unix server on Unix hosts
-- on shares with named streams, includes each entry's Finder info, resource fork size, and Unix mode in Finder listings
+- on shares with named streams, includes each entry's Finder info, resource fork size, Unix mode, and whether it has no named streams in Finder listings
 
 Setting `apple_extensions(false)` on the builder ignores the `AAPL` context.
 

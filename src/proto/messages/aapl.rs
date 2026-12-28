@@ -22,6 +22,9 @@ pub const AAPL_SUPPORTS_READ_DIR_ATTR: u64 = 0x01;
 pub const AAPL_SUPPORTS_OSX_COPYFILE: u64 = 0x02;
 /// Server caps: the server runs on a Unix system.
 pub const AAPL_UNIX_BASED: u64 = 0x04;
+/// Client and server caps: READ_DIR_ATTR whose entries also say which files
+/// have no named streams.
+pub const AAPL_SUPPORTS_READ_DIR_ATTR_V2: u64 = 0x10;
 
 /// Volume caps: names on the share are case-sensitive.
 pub const AAPL_CASE_SENSITIVE: u64 = 0x02;

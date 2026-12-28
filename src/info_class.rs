@@ -424,10 +424,13 @@ pub fn encode_dir_entry(class: u8, entry: &DirEntry, ea_size: u32) -> Vec<u8> {
 }
 
 /// What a FileIdBothDirectoryInformation entry for a macOS client sent
-/// READ_DIR_ATTR carries in EaSize, ShortName and Reserved2.
+/// READ_DIR_ATTR carries in EaSize, ShortNameLength, Reserved1, ShortName
+/// and Reserved2.
 pub struct FinderData {
     /// The access the client may ask for.
     pub max_access: u32,
+    /// Whether the entry has no named streams for sure.
+    pub no_streams: bool,
     pub resource_fork_size: u64,
     /// Type, creator, Finder flags, extended Finder flags and date added.
     pub finder_info: [u8; 16],
@@ -437,15 +440,15 @@ pub struct FinderData {
 
 /// Encode one FileIdBothDirectoryInformation entry with `finder` in place
 /// of the EaSize, ShortNameLength, ShortName and Reserved2 the class
-/// defines. ShortNameLength is 24 and Reserved1 0.
+/// defines. ShortNameLength and Reserved1 are the flags of READ_DIR_ATTR_V2,
+/// which a client with the first version does not read.
 pub fn encode_finder_dir_entry(entry: &DirEntry, finder: &FinderData) -> Vec<u8> {
     let info = &entry.info;
     let name_u16 = utf16le(&info.name);
     let mut out = Vec::with_capacity(104 + name_u16.len());
     write_dir_entry_prefix(&mut out, info, name_u16.len());
     out.extend_from_slice(&finder.max_access.to_le_bytes());
-    out.push(24);
-    out.push(0);
+    out.extend_from_slice(&u16::from(finder.no_streams).to_le_bytes());
     out.extend_from_slice(&finder.resource_fork_size.to_le_bytes());
     out.extend_from_slice(&finder.finder_info);
     out.extend_from_slice(&finder.unix_mode.to_le_bytes());

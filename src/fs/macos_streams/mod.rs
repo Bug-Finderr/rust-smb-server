@@ -694,9 +694,9 @@ impl Aside {
 
 /// The size and up to the given number of first bytes of each stream
 /// `entries` names of each entry of `dir` it names, `None` where the entry
-/// has no such stream or it cannot be read. Each entry is opened once,
-/// with [`open_entry`]. `AFP_AfpInfo` and `AFP_Resource` are read from
-/// their attributes without listing the others.
+/// has no such stream or it cannot be read, and nothing for an entry
+/// without any. Each entry is opened once, with [`open_entry`].
+/// `AFP_AfpInfo` and `AFP_Resource` are read from their attributes alone.
 pub(super) fn peek_entries(
     dir: &Dir,
     entries: &[(String, Vec<(StreamName, u32)>)],
@@ -704,6 +704,7 @@ pub(super) fn peek_entries(
     entries
         .iter()
         .map(|(name, streams)| match open_entry(dir, name) {
+            Ok((base, _)) if list_names(&base).is_ok_and(|names| names.is_empty()) => Vec::new(),
             Ok((base, _)) => {
                 let mut view = None;
                 streams

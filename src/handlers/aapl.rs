@@ -14,7 +14,7 @@ use crate::error::SmbError;
 use crate::info_class::FinderData;
 use crate::proto::messages::aapl::{
     AAPL_CASE_SENSITIVE, AAPL_SERVER_CAPS, AAPL_SUPPORTS_OSX_COPYFILE, AAPL_SUPPORTS_READ_DIR_ATTR,
-    AAPL_UNIX_BASED,
+    AAPL_SUPPORTS_READ_DIR_ATTR_V2, AAPL_UNIX_BASED,
 };
 use crate::proto::messages::{AaplQuery, AaplReply, CreateContext};
 use crate::server::ShareBindings;
@@ -60,9 +60,15 @@ pub(super) fn reply(
 ) -> CreateContext {
     let mut server_caps = SERVER_CAPS;
     if query.bitmap & AAPL_SERVER_CAPS != 0 {
-        let grant = query.client_caps & AAPL_SUPPORTS_READ_DIR_ATTR != 0 && share.named_streams;
+        // Apple's client wants only the newer one if it knows both.
+        let version = if query.client_caps & AAPL_SUPPORTS_READ_DIR_ATTR_V2 != 0 {
+            AAPL_SUPPORTS_READ_DIR_ATTR_V2
+        } else {
+            AAPL_SUPPORTS_READ_DIR_ATTR
+        };
+        let grant = query.client_caps & version != 0 && share.named_streams;
         if conn.aapl_read_dir_attr.fetch_or(grant, Ordering::AcqRel) || grant {
-            server_caps |= AAPL_SUPPORTS_READ_DIR_ATTR;
+            server_caps |= version;
         }
         let grant = copyfile && share.server_side_copy && share.named_streams;
         if conn.aapl_copyfile.fetch_or(grant, Ordering::AcqRel) || grant {
@@ -103,7 +109,7 @@ pub(super) async fn finder_data(
     maximal: u32,
     peek: &mut bool,
 ) -> Vec<FinderData> {
-    let mut found = vec![Vec::new(); entries.len()];
+    let mut found = vec![vec![None]; entries.len()];
     if let Some(dir) = dir
         && *peek
     {
@@ -145,11 +151,13 @@ pub(super) async fn finder_data(
         .zip(found)
         .map(|(entry, streams)| {
             let info = &entry.info;
+            let no_streams = streams.is_empty();
             let mut streams = streams.into_iter();
             let afp_info = streams.next().flatten();
             let fork = streams.next().flatten();
             FinderData {
                 max_access: max_access(maximal, info),
+                no_streams,
                 resource_fork_size: fork.map_or(0, |(size, _)| size),
                 finder_info: compressed_finder_info(
                     info,
@@ -331,6 +339,7 @@ mod tests {
         finder[..8].copy_from_slice(b"TEXTttxt");
         let data = FinderData {
             max_access: 0x0017_019F,
+            no_streams: false,
             resource_fork_size: 0,
             finder_info: compressed_finder_info(&info, Some(&afp_info(&finder))),
             unix_mode: 0o100_644,
@@ -343,6 +352,7 @@ mod tests {
         expected[..4].fill(0);
         expected[4..8].copy_from_slice(&0x89AB_CDEFu32.to_le_bytes());
         expected[56..60].copy_from_slice(&0x80u32.to_le_bytes());
+        expected[68..70].fill(0);
         expected[96..104].copy_from_slice(&0x0123_4567_89AB_CDEFu64.to_le_bytes());
         assert_eq!(
             hex::encode(crate::info_class::encode_finder_dir_entry(&entry, &data)),
